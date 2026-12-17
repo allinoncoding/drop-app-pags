@@ -441,7 +441,8 @@ function wireFiles() {
   if (peopleRail) {
     peopleRail.scrollLeft = railScrollLeft;
     if (railRevealActive) {
-      peopleRail.querySelector(".person-orb.active")?.scrollIntoView({ block: "nearest", inline: "center" });
+      const activeDrop = peopleRail.querySelector(".person-orb.active");
+      if (activeDrop) peopleRail.scrollLeft = Math.max(0, activeDrop.offsetLeft + (activeDrop.offsetWidth / 2) - (peopleRail.clientWidth / 2));
       railScrollLeft = peopleRail.scrollLeft;
       railRevealActive = false;
     }
