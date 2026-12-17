@@ -91,6 +91,7 @@ let space = "now";
 let activeMoment = 0;
 let previewItem = 0;
 let railScrollLeft = 0;
+let railRevealActive = false;
 let activePersonId = "maya";
 let composerOpen = false;
 let viewerOpen = false;
@@ -439,6 +440,11 @@ function wireFiles() {
   const peopleRail = document.querySelector(".people-rail");
   if (peopleRail) {
     peopleRail.scrollLeft = railScrollLeft;
+    if (railRevealActive) {
+      peopleRail.querySelector(".person-orb.active")?.scrollIntoView({ block: "nearest", inline: "center" });
+      railScrollLeft = peopleRail.scrollLeft;
+      railRevealActive = false;
+    }
     peopleRail.onscroll = () => { railScrollLeft = peopleRail.scrollLeft; };
   }
   const viewerStage = document.querySelector(".viewer-stage");
@@ -496,7 +502,7 @@ app.addEventListener("click", async event => {
   if (action === "close-premium") { premiumOpen = false; render(); }
   if (action === "preview-premium") previewPremium(value);
   if (action === "person") { activePersonId = value; space = "people"; render(); }
-  if (action === "active-drop") { const rail = document.querySelector(".people-rail"); if (rail) railScrollLeft = rail.scrollLeft; const person = people[Number(value)]; activeMoment = person.dropIndex ?? Number(value) % moments.length; previewItem = 0; space = "now"; viewerOpen = false; navigator.vibrate?.(8); render(); }
+  if (action === "active-drop") { const rail = document.querySelector(".people-rail"); if (rail) railScrollLeft = rail.scrollLeft; const person = people[Number(value)]; activeMoment = person.dropIndex ?? Number(value) % moments.length; previewItem = 0; railRevealActive = true; space = "now"; viewerOpen = false; navigator.vibrate?.(8); render(); }
   if (action === "circle") { activeCircle = value; const circle = circles.find(item => item.id === value); activePersonId = value === "all" ? people[0].id : (people.find(person => circle?.members.includes(person.id))?.id || activePersonId); render(); }
   if (action === "open-circle") { circleOpen = true; render(); }
   if (action === "close-circle") { circleOpen = false; render(); }
