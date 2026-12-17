@@ -90,6 +90,7 @@ let theme = localStorage.getItem("drop-theme") === "premium" ? "premium" : "ligh
 let space = "now";
 let activeMoment = 0;
 let previewItem = 0;
+let railScrollLeft = 0;
 let activePersonId = "maya";
 let composerOpen = false;
 let viewerOpen = false;
@@ -435,6 +436,11 @@ function wireFiles() {
     viewerImage.onload = updateViewerShape;
     if (viewerImage.complete) updateViewerShape();
   }
+  const peopleRail = document.querySelector(".people-rail");
+  if (peopleRail) {
+    peopleRail.scrollLeft = railScrollLeft;
+    peopleRail.onscroll = () => { railScrollLeft = peopleRail.scrollLeft; };
+  }
   const viewerStage = document.querySelector(".viewer-stage");
   if (viewerStage) {
     viewerStage.onpointerdown = event => { viewerSwipeStart = { x: event.clientX, y: event.clientY }; viewerStage.setPointerCapture(event.pointerId); };
@@ -490,7 +496,7 @@ app.addEventListener("click", async event => {
   if (action === "close-premium") { premiumOpen = false; render(); }
   if (action === "preview-premium") previewPremium(value);
   if (action === "person") { activePersonId = value; space = "people"; render(); }
-  if (action === "active-drop") { const person = people[Number(value)]; activeMoment = person.dropIndex ?? Number(value) % moments.length; previewItem = 0; space = "now"; viewerOpen = false; navigator.vibrate?.(8); render(); }
+  if (action === "active-drop") { const rail = document.querySelector(".people-rail"); if (rail) railScrollLeft = rail.scrollLeft; const person = people[Number(value)]; activeMoment = person.dropIndex ?? Number(value) % moments.length; previewItem = 0; space = "now"; viewerOpen = false; navigator.vibrate?.(8); render(); }
   if (action === "circle") { activeCircle = value; const circle = circles.find(item => item.id === value); activePersonId = value === "all" ? people[0].id : (people.find(person => circle?.members.includes(person.id))?.id || activePersonId); render(); }
   if (action === "open-circle") { circleOpen = true; render(); }
   if (action === "close-circle") { circleOpen = false; render(); }
