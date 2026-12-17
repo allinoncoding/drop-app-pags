@@ -1,7 +1,7 @@
 const app = document.querySelector("#app");
 
 let people = [
-  { id: "maya", name: "Maya", color: "#ff746d", image: "drop-media/portrait.png", status: "just dropped", activeDrop: true, dropIndex: 0, contact: "maya@drop.app", hasAccount: true },
+  { id: "maya", name: "Maya", color: "#ff746d", image: "drop-media/portrait.jpg", status: "just dropped", activeDrop: true, dropIndex: 0, contact: "maya@drop.app", hasAccount: true },
   { id: "niall", name: "Niall", color: "#9b79ff", image: "drop-media/coast.jpg", status: "with you", activeDrop: false, dropIndex: null, contact: "+353 87 555 0184", hasAccount: true },
   { id: "kez", name: "Kez", color: "#ffb354", image: "drop-media/friends.jpg", status: "3m ago", activeDrop: true, dropIndex: 1, contact: "kez@drop.app", hasAccount: true },
   { id: "sol", name: "Sol", color: "#68d7ff", image: "drop-media/listening.jpg", status: "listening", activeDrop: false, dropIndex: null, contact: "+44 7700 900118", hasAccount: true },
@@ -23,7 +23,7 @@ const moments = [
   { image: "drop-media/live.jpg", person: "Kez", time: "12M", caption: "tiny desk, huge feelings", group: "Work Friends", tint: "blue", keepAllowed: false, items: [
     { image: "drop-media/live.jpg", alt: "A DJ playing in a bright studio" },
     { image: "drop-media/listening.jpg", alt: "A listening room" },
-    { image: "drop-media/portrait.png", alt: "A portrait between songs" },
+    { image: "drop-media/portrait.jpg", alt: "A portrait between songs" },
   ] },
   { image: "drop-media/coast.jpg", person: "Rae", time: "1H", caption: "the long way home", group: "Family", tint: "lime", keepAllowed: true, items: [
     { image: "drop-media/coast.jpg", alt: "Sunset at the coast" },
@@ -39,7 +39,7 @@ const moments = [
   { image: "drop-media/photo-4514.jpg", person: "Dev", time: "18M", caption: "the dogs chose the seating plan", group: "Inner Loop", tint: "pink", keepAllowed: true, items: [
     { image: "drop-media/photo-4514.jpg", alt: "A friend relaxing on a sofa with two dogs" },
     { image: "drop-media/photo-4519.jpg", alt: "Family gathered on the sofa with a dog" },
-    { image: "drop-media/portrait.png", alt: "A quiet portrait after the commotion" },
+    { image: "drop-media/portrait.jpg", alt: "A quiet portrait after the commotion" },
   ] },
   { image: "drop-media/photo-4519.jpg", person: "Ari", time: "1D", caption: "everyone sat still for one second", group: "Family", tint: "blue", keepAllowed: false, items: [
     { image: "drop-media/photo-4519.jpg", alt: "A family moment gathered around the dog" },
@@ -55,7 +55,7 @@ const memorySets = {
     { image: "drop-media/coast.jpg", alt: "Sunset at the coast", title: "The long way home", meta: "YOUR POST", className: "memory-tall", dropIndex: 2, unread: true },
     { image: "drop-media/live.jpg", alt: "A DJ playing in a bright studio", title: "Tuesday broadcast", meta: "12 NOV", className: "memory-wide", dropIndex: 1, unread: false },
     { image: "drop-media/listening.jpg", alt: "A listening room", title: "Listening room", meta: "YOUR POST", className: "memory-small", dropIndex: 1, unread: true },
-    { image: "drop-media/portrait.png", alt: "Portrait of a friend", title: "Maya, lately", meta: "7 MOMENTS", className: "memory-face", dropIndex: 0, unread: false },
+    { image: "drop-media/portrait.jpg", alt: "Portrait of a friend", title: "Maya, lately", meta: "7 MOMENTS", className: "memory-face", dropIndex: 0, unread: false },
     { image: "drop-media/photo-4505.jpg", alt: "A friend in an airport wearing a green cap", title: "Gate 42", meta: "3 MOMENTS", className: "memory-small", dropIndex: 3, unread: true },
     { image: "drop-media/photo-4514.jpg", alt: "A friend at home with two dogs", title: "Home committee", meta: "YOUR POST", className: "memory-wide", dropIndex: 4, unread: false },
   ],
@@ -79,6 +79,7 @@ const paths = {
   camera: '<path d="M4 8.5h3l1.5-2h7l1.5 2h3v10H4z"/><circle cx="12" cy="13.5" r="3.5"/>',
   copy: '<rect x="8" y="8" width="10" height="10" rx="2"/><path d="M15 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
   share: '<circle cx="18" cy="5" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="18" cy="19" r="2"/><path d="m8 11 8-5M8 13l8 5"/>',
+  expand: '<path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/>',
 };
 
 const icon = (name, size = 22) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</svg>`;
@@ -88,6 +89,7 @@ const esc = value => String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", 
 let theme = localStorage.getItem("drop-theme") === "premium" ? "premium" : "light";
 let space = "now";
 let activeMoment = 0;
+let previewItem = 0;
 let activePersonId = "maya";
 let composerOpen = false;
 let viewerOpen = false;
@@ -98,6 +100,7 @@ let viewerComments = { 0: ["Maya · still laughing about this"], 1: ["Kez · the
 let viewerPanel = "closed";
 let viewerImageWide = false;
 let viewerRotated = false;
+let previewSwipeStart = null;
 let viewerSwipeStart = null;
 let viewerBurst = "";
 let readMemories = [];
@@ -131,7 +134,7 @@ let premiumAccent = localStorage.getItem("drop-premium-accent") === "lime" ? "li
 let premiumPlan = null;
 
 function logo() {
-  return theme === "premium" && premiumAccent === "chrome" ? "drop-logo-chrome.png" : "drop-logo-green.png";
+  return "drop-logo-green.png";
 }
 
 function wordmark() {
@@ -166,10 +169,11 @@ function peopleRail() {
 
 function nowView() {
   const moment = moments[activeMoment];
+  const item = moment.items[previewItem] || moment.items[0];
   const person = people.find(item => item.name === moment.person) || people[0];
   return `<div class="now-space">
     <div class="moment-deck"><div class="deck-ghost ghost-one"></div><div class="deck-ghost ghost-two"></div>
-      <article class="moment-card tint-${moment.tint}"><button class="moment-open" data-action="open-viewer" aria-label="Open ${moment.person}’s ${moment.items.length}-moment Drop full screen"><img src="${moment.image}" alt="${moment.person}: ${moment.caption}"></button><div class="glass-caption"><div class="moment-who"><span class="moment-person-avatar" style="--person-ring:${personRing(person.id)}">${avatar(person)}</span><div><strong>${moment.person}</strong><span>${moment.group}</span></div></div><p>${moment.caption}</p><span class="moment-time">${moment.time}</span></div><span class="moment-count">${moment.items.length} moments</span><button class="deck-zone previous" data-action="moment" data-value="prev" aria-label="Previous moment">‹</button><button class="deck-zone next" data-action="moment" data-value="next" aria-label="Next moment">›</button></article>
+      <article class="moment-card tint-${moment.tint}"><div class="moment-open"><img src="${item.image}" alt="${esc(item.alt)}" draggable="false"></div><div class="glass-caption"><div class="moment-who"><span class="moment-person-avatar" style="--person-ring:${personRing(person.id)}">${avatar(person)}</span><div><strong>${moment.person}</strong><span>${moment.group}</span></div></div><p>${moment.caption}</p><span class="moment-time">${moment.time}</span></div><span class="moment-count">${moment.items.length} moments</span><button class="fullscreen-button" data-action="open-viewer" aria-label="Open ${moment.person}’s Drop full screen">${icon("expand", 15)}<span>Full screen</span></button><button class="deck-zone previous" data-action="preview-item" data-value="prev" aria-label="Previous photo">‹</button><button class="deck-zone next" data-action="preview-item" data-value="next" aria-label="Next photo">›</button></article>
     </div>
   </div>`;
 }
@@ -212,7 +216,7 @@ function composer() {
 
 function premiumPlans() {
   if (!premiumOpen) return "";
-  return `<div class="premium-layer" role="dialog" aria-modal="true" aria-label="Drop Premium plans"><button class="composer-scrim" data-action="close-premium" aria-label="Close Premium plans"></button><section class="premium-sheet"><header><div><span class="micro">KEEP MORE OF WHAT MATTERS</span><h2>Drop Premium</h2><p>More time for your posts, more room for what friends share.</p></div><button class="close-sheet" data-action="close-premium" aria-label="Close">${icon("close")}</button></header><div class="premium-plans"><article class="${premiumPlan === "keep" ? "selected" : ""}"><div class="plan-price"><strong>$2</strong><span>/ month</span></div><h3>Keep your Drops</h3><p>Store your own posts for more than 30 days.</p><ul><li>Your posts stay in Memory</li><li>Original-quality keeps</li></ul><button data-action="preview-premium" data-value="keep">${premiumPlan === "keep" ? "Current preview" : "Preview $2 plan"}</button></article><article class="unlimited ${premiumPlan === "unlimited" ? "selected" : ""}"><span class="plan-badge">BEST FOR MEMORY KEEPERS</span><div class="plan-price"><strong>$4</strong><span>/ month</span></div><h3>Drop Unlimited</h3><p>Unlimited storage for everything shared with you.</p><ul><li>Unlimited Shared with you</li><li>Drop app widget for live Drops</li><li>Everything in the $2 plan</li></ul><button data-action="preview-premium" data-value="unlimited">${premiumPlan === "unlimited" ? "Current preview" : "Preview $4 plan"}</button></article></div><p class="premium-fineprint">Plan preview only. No payment is taken.</p></section></div>`;
+  return `<div class="premium-layer" role="dialog" aria-modal="true" aria-label="Drop Premium plans"><button class="composer-scrim" data-action="close-premium" aria-label="Close Premium plans"></button><section class="premium-sheet"><header><div><span class="micro">KEEP MORE OF WHAT MATTERS</span><h2>Drop Premium</h2><p>More time for your posts, more room for what friends share.</p></div><button class="close-sheet" data-action="close-premium" aria-label="Close">${icon("close")}</button></header><div class="premium-plans"><article class="${premiumPlan === "keep" ? "selected" : ""}"><div class="plan-price"><strong>$2</strong><span>/ month</span></div><h3>Keep your Drops</h3><p>Store your own posts for more than 30 days.</p><ul><li>Your posts stay in Memory</li><li>Original-quality keeps</li></ul><button data-action="preview-premium" data-value="keep">${premiumPlan === "keep" ? "Turn off preview" : "Preview $2 plan"}</button></article><article class="unlimited ${premiumPlan === "unlimited" ? "selected" : ""}"><span class="plan-badge">BEST FOR MEMORY KEEPERS</span><div class="plan-price"><strong>$4</strong><span>/ month</span></div><h3>Drop Unlimited</h3><p>Unlimited storage for everything shared with you.</p><ul><li>Unlimited Shared with you</li><li>Drop app widget for live Drops</li><li>Everything in the $2 plan</li></ul><button data-action="preview-premium" data-value="unlimited">${premiumPlan === "unlimited" ? "Turn off preview" : "Preview $4 plan"}</button></article></div><p class="premium-fineprint">Plan preview only. No payment is taken.</p></section></div>`;
 }
 
 function momentViewer() {
@@ -273,6 +277,14 @@ function setPremiumAccent(next) {
 }
 
 function previewPremium(plan) {
+  if (premiumPlan === plan) {
+    premiumPlan = null;
+    premiumOpen = false;
+    theme = "light";
+    localStorage.setItem("drop-theme", "light");
+    flash("Premium preview off");
+    return;
+  }
   premiumPlan = plan;
   premiumOpen = false;
   theme = "premium";
@@ -281,9 +293,9 @@ function previewPremium(plan) {
   flash(plan === "keep" ? "$2 Keep plan previewed" : "$4 Unlimited plan previewed");
 }
 
-function openDrop(index, memoryKey) {
+function openDrop(index, memoryKey, startItem = 0) {
   activeMoment = index;
-  viewerItem = 0;
+  viewerItem = startItem;
   viewerReaction = "";
   viewerComment = "";
   viewerPanel = "closed";
@@ -425,15 +437,43 @@ function wireFiles() {
   }
   const viewerStage = document.querySelector(".viewer-stage");
   if (viewerStage) {
-    viewerStage.onpointerdown = event => { viewerSwipeStart = event.clientY; };
+    viewerStage.onpointerdown = event => { viewerSwipeStart = { x: event.clientX, y: event.clientY }; viewerStage.setPointerCapture(event.pointerId); };
     viewerStage.onpointerup = event => {
       if (viewerSwipeStart === null) return;
-      const distance = event.clientY - viewerSwipeStart;
+      const distanceX = event.clientX - viewerSwipeStart.x;
+      const distanceY = event.clientY - viewerSwipeStart.y;
       viewerSwipeStart = null;
-      if (distance < -48) viewerPanel = "conversation";
-      if (distance > 48) viewerPanel = "reactions";
-      if (Math.abs(distance) > 48) { navigator.vibrate?.(8); render(); }
+      if (Math.abs(distanceX) > 48 && Math.abs(distanceX) > Math.abs(distanceY)) {
+        const count = moments[activeMoment].items.length;
+        viewerItem = distanceX < 0 ? (viewerItem + 1) % count : (viewerItem + count - 1) % count;
+        viewerImageWide = false;
+        viewerRotated = false;
+        navigator.vibrate?.(8);
+        render();
+        return;
+      }
+      if (distanceY < -48) viewerPanel = "conversation";
+      if (distanceY > 48) viewerPanel = "reactions";
+      if (Math.abs(distanceY) > 48) { navigator.vibrate?.(8); render(); }
     };
+    viewerStage.onpointercancel = () => { viewerSwipeStart = null; };
+  }
+  const previewStage = document.querySelector(".moment-open");
+  if (previewStage) {
+    previewStage.onpointerdown = event => { previewSwipeStart = { x: event.clientX, y: event.clientY }; previewStage.setPointerCapture(event.pointerId); };
+    previewStage.onpointerup = event => {
+      if (previewSwipeStart === null) return;
+      const distanceX = event.clientX - previewSwipeStart.x;
+      const distanceY = event.clientY - previewSwipeStart.y;
+      previewSwipeStart = null;
+      if (Math.abs(distanceX) > 42 && Math.abs(distanceX) > Math.abs(distanceY)) {
+        const count = moments[activeMoment].items.length;
+        previewItem = distanceX < 0 ? (previewItem + 1) % count : (previewItem + count - 1) % count;
+        navigator.vibrate?.(6);
+        render();
+      }
+    };
+    previewStage.onpointercancel = () => { previewSwipeStart = null; };
   }
 }
 
@@ -450,7 +490,7 @@ app.addEventListener("click", async event => {
   if (action === "close-premium") { premiumOpen = false; render(); }
   if (action === "preview-premium") previewPremium(value);
   if (action === "person") { activePersonId = value; space = "people"; render(); }
-  if (action === "active-drop") { const person = people[Number(value)]; activeMoment = person.dropIndex ?? Number(value) % moments.length; space = "now"; viewerOpen = false; navigator.vibrate?.(8); render(); }
+  if (action === "active-drop") { const person = people[Number(value)]; activeMoment = person.dropIndex ?? Number(value) % moments.length; previewItem = 0; space = "now"; viewerOpen = false; navigator.vibrate?.(8); render(); }
   if (action === "circle") { activeCircle = value; const circle = circles.find(item => item.id === value); activePersonId = value === "all" ? people[0].id : (people.find(person => circle?.members.includes(person.id))?.id || activePersonId); render(); }
   if (action === "open-circle") { circleOpen = true; render(); }
   if (action === "close-circle") { circleOpen = false; render(); }
@@ -461,7 +501,7 @@ app.addEventListener("click", async event => {
   if (action === "create-circle") createCircle();
   if (action === "memory-filter") { memoryFilter = value; render(); }
   if (action === "open-memory") openDrop(Number(value), button.dataset.memoryKey);
-  if (action === "open-viewer") openDrop(activeMoment);
+  if (action === "open-viewer") openDrop(activeMoment, undefined, previewItem);
   if (action === "close-viewer") { viewerOpen = false; viewerPanel = "closed"; viewerRotated = false; render(); }
   if (action === "viewer-item") { viewerItem = Number(value); viewerImageWide = false; viewerRotated = false; render(); }
   if (action === "viewer-moment") { const count = moments[activeMoment].items.length; viewerItem = value === "next" ? (viewerItem + 1) % count : (viewerItem + count - 1) % count; viewerImageWide = false; viewerRotated = false; render(); }
@@ -474,7 +514,7 @@ app.addEventListener("click", async event => {
   if (action === "keep-viewer") flash(moments[activeMoment].keepAllowed ? "Saved to Shared with you" : `${moments[activeMoment].person} hasn’t allowed keeping`);
   if (action === "subscribe") { navigator.vibrate?.(12); flash(`Request sent to ${moments[activeMoment].person}`); }
   if (action === "keep") flash("Memory saved for later");
-  if (action === "moment") { activeMoment = value === "next" ? (activeMoment + 1) % moments.length : (activeMoment + moments.length - 1) % moments.length; render(); }
+  if (action === "preview-item") { const count = moments[activeMoment].items.length; previewItem = value === "next" ? (previewItem + 1) % count : (previewItem + count - 1) % count; navigator.vibrate?.(6); render(); }
   if (action === "open-composer") { composerOpen = true; recipientOpen = false; error = ""; render(); }
   if (action === "close-composer") { composerOpen = false; recipientOpen = false; render(); }
   if (action === "toggle-recipient") { recipientOpen = !recipientOpen; render(); }
@@ -500,4 +540,4 @@ app.addEventListener("click", async event => {
 });
 
 render();
-window.setTimeout(() => { showSplash = false; render(); }, 1150);
+window.setTimeout(() => { showSplash = false; render(); }, 650);
