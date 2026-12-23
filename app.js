@@ -71,15 +71,16 @@ const moments = [
 
 const reactionEmojis = ["❤️", "😂", "😍", "😮", "🔥", "👏"];
 const threadNotes = {
-  9: ["Rae · adding mine after lunch", "Jules · ❤️ Sunday"],
-  2: ["Jules · the light was perfect"],
-  6: ["Ari · saving this one"],
-  4: ["Maya · the dogs won"],
-  0: ["Dev · still laughing about this"],
-  1: ["Finn · the second track was the one"],
-  3: ["Sol · airport energy 😂"],
-  7: ["Niall · play it again"],
+  9: [{ author: "Rae", text: "adding mine after lunch" }, { author: "Jules", text: "❤️ Sunday" }],
+  2: [{ author: "Jules", text: "the light was perfect" }],
+  6: [{ author: "Ari", text: "saving this one" }],
+  4: [{ author: "Maya", text: "the dogs won" }],
+  0: [{ author: "Dev", text: "still laughing about this" }],
+  1: [{ author: "Finn", text: "the second track was the one" }],
+  3: [{ author: "Sol", text: "airport energy 😂" }],
+  7: [{ author: "Niall", text: "play it again" }],
 };
+const threadRepliesStorageKey = "drop-post-replies-v1";
 
 const memorySets = {
   yours: [
@@ -206,8 +207,19 @@ let premiumOpen = false;
 let premiumAccent = localStorage.getItem("drop-premium-accent") === "lime" ? "lime" : "chrome";
 let premiumPlan = null;
 let threadReactions = {};
-let threadReplies = { family: ["Rae · still laughing about this"], "inner-loop": ["Dev · the dogs vote for this one"], "work-friends": ["Sol · again next Tuesday?"] };
-let threadDraft = "";
+const threadReplies = readThreadReplies();
+const threadDrafts = {};
+
+function readThreadReplies() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(threadRepliesStorageKey) ?? "{}");
+    return Object.fromEntries(Object.entries(saved).filter(([, replies]) =>
+      Array.isArray(replies) && replies.every(reply => typeof reply === "string")
+    ));
+  } catch {
+    return {};
+  }
+}
 
 function logo() {
   return theme === "premium" && premiumAccent === "chrome" ? "drop-logo-chrome.png" : "drop-logo-green.png";
@@ -305,8 +317,44 @@ function nowView() {
 
 function circleThread(selectedCircle) {
   if (!selectedCircle) return "";
-  const indexes = activeCircle === "family" ? [9, 2, 6] : activeCircle === "inner-loop" ? [4, 0] : [1, 3, 7];
-  return `<section class="circle-thread" aria-label="${esc(selectedCircle.name)} shared thread"><header><div><span class="micro">SHARED THREAD</span><h3>Drops and Moments in ${esc(selectedCircle.name)}</h3></div><span>${indexes.length} recent</span></header><div class="circle-thread-list">${indexes.map(momentIndex => { const entry = moments[momentIndex]; return `<article class="thread-card"><button class="thread-media" data-action="open-memory" data-value="${momentIndex}" aria-label="Open ${esc(entry.person)}’s ${entry.sharedMoment ? "Moment" : "Drop"}"><img src="${entry.image}" alt="">${entry.sharedMoment ? contributorStack(entry.contributors, "thread-contributors") : ""}</button><div class="thread-copy"><span>${entry.sharedMoment ? "MOMENT" : "DROP"} · ${entry.time}</span><strong>${esc(entry.person)}</strong><p>“${esc(entry.caption)}”</p></div><div class="thread-actions" aria-label="Thread reactions">${["❤️", "😂", "👏"].map(emoji => `<button class="${threadReactions[`${activeCircle}-${momentIndex}`] === emoji ? "active" : ""}" data-action="thread-react" data-value="${emoji}" data-thread="${activeCircle}-${momentIndex}">${emoji}</button>`).join("")}</div><div class="thread-card-comments">${(threadNotes[momentIndex] || []).map(comment => `<p><i></i>${esc(comment)}</p>`).join("")}</div></article>`; }).join("")}</div><div class="thread-replies">${(threadReplies[activeCircle] || []).slice(-3).map(reply => `<p><i></i>${esc(reply)}</p>`).join("")}</div><div class="thread-reply"><input id="thread-draft" value="${esc(threadDraft)}" placeholder="Reply to ${esc(selectedCircle.name)}…"><button data-action="thread-reply" ${threadDraft.trim() ? "" : "disabled"}>Reply</button></div></section>`;
+  const indexes = activeCircle === "family" ? [9, 2, 6] : activeCircle === "inner-loop" ? [4, 0] : activeCircle === "work-friends" ? [1, 3, 7] : [];
+  return `<section class="circle-thread" aria-label="${esc(selectedCircle.name)} shared thread">
+    <h2 class="micro thread-heading">Shared thread</h2>
+    ${indexes.length ? "" : '<p class="thread-empty">No Drops in this circle yet.</p>'}
+    <div class="circle-thread-list">${indexes.map(threadCard).join("")}</div>
+  </section>`;
+}
+
+function threadResponse(author, text) {
+  return `<li><strong>${esc(author)}</strong><span>${esc(text)}</span></li>`;
+}
+
+function threadCard(momentIndex) {
+  const entry = moments[momentIndex];
+  const threadKey = `${activeCircle}-${momentIndex}`;
+  const postLabel = esc(entry.sharedMoment ? entry.person : `${entry.person}’s Drop`);
+  const draft = threadDrafts[threadKey] ?? "";
+  const originalResponses = (threadNotes[momentIndex] ?? []).map(({ author, text }) => threadResponse(author, text));
+  const newResponses = (threadReplies[threadKey] ?? []).map(reply => threadResponse("You", reply));
+  return `<article class="thread-card" aria-label="${postLabel}">
+    <div class="thread-post">
+      <button class="thread-media" data-action="open-memory" data-value="${momentIndex}" aria-label="Open ${postLabel}">
+        <img src="${entry.image}" alt=""><span class="thread-author">${esc(entry.person)}</span>
+      </button>
+      <div class="thread-copy">
+        <span>${entry.sharedMoment ? "Moment" : "Drop"} · ${esc(entry.time)}</span>
+        <p>“${esc(entry.caption)}”</p>
+        <div class="thread-actions" role="group" aria-label="Reactions">
+          ${["❤️", "😂", "👏"].map(emoji => `<button type="button" aria-label="React ${emoji}" aria-pressed="${threadReactions[threadKey] === emoji}" data-action="thread-react" data-value="${emoji}" data-thread="${esc(threadKey)}">${emoji}</button>`).join("")}
+        </div>
+      </div>
+    </div>
+    <ul class="thread-card-comments" aria-label="Responses to ${postLabel}" aria-live="polite">${[...originalResponses, ...newResponses].join("")}</ul>
+    <form class="thread-reply" data-thread="${esc(threadKey)}">
+      <input name="reply" aria-label="Reply to ${postLabel}" placeholder="Reply to ${esc(entry.person)}…" maxlength="140" value="${esc(draft)}">
+      <button type="submit" ${draft.trim() ? "" : "disabled"}>Reply</button>
+    </form>
+  </article>`;
 }
 
 function peopleView() {
@@ -764,13 +812,30 @@ function wireFiles() {
     const sendButton = document.querySelector('[data-action="send-preview-comment"]');
     if (sendButton) sendButton.disabled = !previewComment.trim();
   };
-  const threadField = document.querySelector("#thread-draft");
-  if (threadField) threadField.oninput = event => {
-    threadDraft = event.target.value.slice(0, 140);
-    const reply = document.querySelector('[data-action="thread-reply"]');
-    if (reply) reply.disabled = !threadDraft.trim();
-  };
-  if (threadField) threadField.onkeydown = event => { if (event.key === "Enter") { event.preventDefault(); document.querySelector('[data-action="thread-reply"]')?.click(); } };
+  document.querySelectorAll(".thread-reply").forEach(form => {
+    const key = form.dataset.thread;
+    const field = form.elements.namedItem("reply");
+    const button = form.querySelector('button[type="submit"]');
+    const responses = form.closest(".thread-card").querySelector(".thread-card-comments");
+    field.oninput = () => {
+      threadDrafts[key] = field.value;
+      button.disabled = !field.value.trim();
+    };
+    form.onsubmit = event => {
+      event.preventDefault();
+      const reply = field.value.trim();
+      if (!reply) return;
+      threadReplies[key] = [...(threadReplies[key] ?? []), reply];
+      try {
+        localStorage.setItem(threadRepliesStorageKey, JSON.stringify(threadReplies));
+      } catch { /* The reply remains available during this session. */ }
+      responses.insertAdjacentHTML("beforeend", threadResponse("You", reply));
+      threadDrafts[key] = "";
+      field.value = "";
+      button.disabled = true;
+      field.focus({ preventScroll: true });
+    };
+  });
   const momentInviteField = document.querySelector("#moment-invite");
   if (momentInviteField) {
     momentInviteField.oninput = event => { momentInvite = event.target.value; };
@@ -985,7 +1050,6 @@ app.addEventListener("click", async event => {
   if (action === "remove-member") { pendingMembers = pendingMembers.filter((_, index) => index !== Number(value)); render(); }
   if (action === "create-circle") createCircle();
   if (action === "thread-react") { threadReactions = { ...threadReactions, [button.dataset.thread]: value }; render(); }
-  if (action === "thread-reply") { const reply = threadDraft.trim(); if (reply && activeCircle !== "all") { threadReplies = { ...threadReplies, [activeCircle]: [...(threadReplies[activeCircle] || []), `You · ${reply}`] }; threadDraft = ""; flash("Reply added to the circle thread"); } }
   if (action === "memory-filter") { memoryFilter = value; render(); }
   if (action === "open-memory") openDrop(Number(value), button.dataset.memoryKey);
   if (action === "open-viewer") openDrop(activeMoment, undefined, previewItem);
