@@ -115,6 +115,7 @@ const paths = {
   sparkle: '<path d="m12 2 1.4 5.1L18 9l-4.6 1.9L12 16l-1.4-5.1L6 9l4.6-1.9L12 2Z"/><path d="m18.5 15 .7 2.3 2.3.7-2.3.7-.7 2.3-.7-2.3-2.3-.7 2.3-.7.7-2.3Z"/>',
   arrow: '<path d="m5 12 14 0M14 7l5 5-5 5"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
   camera: '<path d="M4 8.5h3l1.5-2h7l1.5 2h3v10H4z"/><circle cx="12" cy="13.5" r="3.5"/>',
   copy: '<rect x="8" y="8" width="10" height="10" rx="2"/><path d="M15 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
   share: '<circle cx="18" cy="5" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="18" cy="19" r="2"/><path d="m8 11 8-5M8 13l8 5"/>',
@@ -153,6 +154,7 @@ let recorderChunks = [];
 let shutterTimer = null;
 let shutterHolding = false;
 let railGesture = null;
+let railFlightPending = false;
 let suppressRailClick = false;
 let flickedMoment = false;
 let viewerOpen = false;
@@ -226,6 +228,52 @@ function personRing(personId) {
 }
 const avatar = person => person.image ? `<img src="${person.image}" alt="">` : `<i>${initials(person.name)}</i>`;
 const contributorStack = (ids, className = "moment-contributors") => `<span class="${className}">${(ids || []).slice(0, 3).map(id => { const person = people.find(item => item.id === id); return `<i>${person ? avatar(person) : "?"}</i>`; }).join("")}</span>`;
+
+function railContributorStack(ids) {
+  const avatars = ids.slice(0, 4).map((id, index) => {
+    const person = people.find(item => item.id === id);
+    const color = membershipsFor(id)[0]?.color ?? person?.color ?? "#fff";
+    return `<span style="--orb-index:${index};--person-color:${color}">${person ? avatar(person) : "<i>?</i>"}</span>`;
+  });
+  return `<span class="orb-avatar-stack">${avatars.join("")}</span>`;
+}
+
+function flyRailAvatar(button, onLand) {
+  const avatar = button.querySelector(".avatar-ring, .orb-avatar-stack");
+  const preview = document.querySelector(".moment-card");
+  if (!avatar || !preview || !avatar.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    onLand();
+    return;
+  }
+
+  const source = avatar.getBoundingClientRect();
+  const target = preview.getBoundingClientRect();
+  const dx = target.left + target.width / 2 - source.left - source.width / 2;
+  const dy = target.top + target.height / 2 - source.top - source.height / 2;
+  const flight = document.createElement("span");
+  flight.className = "rail-flight";
+  flight.setAttribute("aria-hidden", "true");
+  Object.assign(flight.style, {
+    left: `${source.left}px`, top: `${source.top}px`,
+    width: `${source.width}px`, height: `${source.height}px`,
+  });
+  const appearance = getComputedStyle(avatar);
+  for (const name of ["--bg", "--fg", "--surface-solid"]) {
+    flight.style.setProperty(name, appearance.getPropertyValue(name));
+  }
+  flight.append(avatar.cloneNode(true));
+  document.body.append(flight);
+  avatar.classList.add("rail-flight-source");
+  const animation = flight.animate([
+    { transform: "translate3d(0,0,0) scale(1)" },
+    { transform: `translate3d(${dx * .35}px,${dy * .66}px,0) scale(1.16)`, offset: .66 },
+    { transform: `translate3d(${dx}px,${dy}px,0) scale(.72)` },
+  ], { duration: 320, easing: "cubic-bezier(.18,.65,.3,1)", fill: "forwards" });
+  void animation.finished.then(onLand).finally(() => {
+    avatar.classList.remove("rail-flight-source");
+    flight.remove();
+  }).catch(() => undefined);
+}
 const unreadMemoryCount = () => Object.entries(memorySets).reduce((count, [filter, memories]) => count + memories.filter((memory, index) => memory.unread && !readMemories.includes(`${filter}-${memory.title}-${index}`)).length, 0);
 
 function header() {
@@ -239,7 +287,7 @@ function header() {
 
 function peopleRail() {
   return `<aside class="people-rail ${space === "now" ? "on-now" : ""}" aria-label="Active Drops"><span class="rail-label">ACTIVE DROPS</span>
-    <button class="person-orb shared-moment-orb ${activeMoment === 9 ? "active" : ""}" data-action="active-moment" data-value="9" aria-label="Preview the active Family Moment. Flick up to pop it into view.">${contributorStack(moments[9].contributors, "orb-avatar-stack")}<span class="person-name">Moment<small>4 together</small></span></button>
+    <button class="person-orb shared-moment-orb ${activeMoment === 9 ? "active" : ""}" data-action="active-moment" data-value="9" aria-label="Preview the active Family Moment. Flick up to pop it into view.">${railContributorStack(moments[9].contributors)}<span class="person-name">Moment<small>4 together</small></span></button>
     ${people.map((person, index) => ({ person, index })).filter(({ person }) => person.activeDrop).map(({ person, index }) => `<button class="person-orb ${activeMoment === (person.dropIndex ?? index % moments.length) ? "active" : ""}" data-action="active-drop" data-value="${index}" data-moment="${person.dropIndex ?? index % moments.length}" aria-label="Preview ${person.name}’s active Drop, ${person.status}. Flick up to pop it into view."><span class="avatar-ring" style="--person-color:${membershipsFor(person.id)[0]?.color || person.color};--person-ring:${personRing(person.id)}">${avatar(person)}</span><span class="person-name">${person.name}<small>${person.status}</small></span></button>`).join("")}
   </aside>`;
 }
@@ -293,7 +341,13 @@ function momentSetupView() {
 }
 
 function momentCameraView() {
-  return `<div class="moment-camera"><div class="camera-viewfinder ${momentRecording ? "recording" : ""}"><video id="moment-camera" muted playsinline autoplay></video><div class="camera-edge"></div><span class="camera-live"><i></i>${momentRecording ? "Recording" : "Moment live"}</span><span class="capture-count">${momentCaptures.length} captured</span>${cameraError ? `<p class="camera-message">${esc(cameraError)}</p>` : ""}</div><div class="camera-controls"><button class="end-moment" data-action="moment-end">End Moment</button><button class="shutter ${momentRecording ? "recording" : ""}" id="moment-shutter" aria-label="Tap for a photo. Hold to record video."><span></span></button><p><strong>Tap</strong> photo <i></i> <strong>Hold</strong> video</p></div></div>`;
+  return `<div class="moment-camera" role="dialog" aria-modal="true" aria-label="Moment camera">
+    <video id="moment-camera" muted playsinline autoplay></video>
+    <p class="camera-message" role="alert" ${cameraError ? "" : "hidden"}>${esc(cameraError)}</p>
+    <button class="shutter ${momentRecording ? "recording" : ""}" id="moment-shutter" aria-label="Tap for a photo. Hold to record video."><span></span></button>
+    <button class="end-moment" data-action="moment-end" aria-label="End Moment and review captures" title="End Moment and review captures">${icon("check", 20)}</button>
+    <span class="sr-only" id="camera-status" role="status">${momentCaptures.length} captured</span>
+  </div>`;
 }
 
 function momentReviewView() {
@@ -303,12 +357,13 @@ function momentReviewView() {
 
 function composer() {
   if (!composerOpen) return "";
+  if (composerMode === "moment" && momentStage === "camera") return momentCameraView();
   const allRecipient = { id: "all", name: "All circles", color: "#caff27", members: [...new Set(circles.flatMap(circle => circle.members))] };
   const recipient = recipientCircleId === "all" ? allRecipient : circles.find(circle => circle.id === recipientCircleId) || circles[0];
-  const title = composerMode === "choose" ? "Make something" : composerMode === "drop" ? "Leave a Drop" : momentStage === "camera" ? "Your Moment is live" : momentStage === "review" ? "Pick the good bits" : "Start a Moment";
+  const title = composerMode === "choose" ? "Make something" : composerMode === "drop" ? "Leave a Drop" : momentStage === "review" ? "Pick the good bits" : "Start a Moment";
   const chooser = `<div class="composer-choice"><button data-action="composer-mode" data-value="drop"><span class="choice-icon library">${icon("camera", 28)}</span><div><strong>Make a Drop</strong><p>Share up to 10 photos or videos already on your device.</p></div><b>Library</b></button><button class="moment-choice" data-action="composer-mode" data-value="moment"><span class="choice-icon live"><i></i></span><div><strong>${momentOngoing ? "Continue your Moment" : "Start a Moment"}</strong><p>Capture photos and videos live, together with a circle.</p></div><b>${momentOngoing ? "Live" : "Camera"}</b></button></div>`;
   const dropComposer = `<div class="composer-body"><div class="media-compose">${mediaPicker()}<input id="file-input" class="sr-only" type="file" accept="image/*,video/*" multiple></div><div class="drop-settings"><div class="recipient-row"><span class="setting-label">TO</span><div class="recipient-picker"><button class="recipient-pill" data-action="toggle-recipient" aria-haspopup="listbox" aria-expanded="${recipientOpen}"><i class="recipient-color ${recipient.id === "all" ? "all" : ""}" style="${recipient.id === "all" ? "" : `background:${recipient.color}`}"></i><span class="avatar-stack">${recipient.members.slice(0, 3).map(memberId => `<i>${initials(people.find(person => person.id === memberId)?.name || "?")}</i>`).join("")}</span><strong>${esc(recipient.name)}</strong><small>${recipient.members.length}</small><span class="recipient-chevron">⌄</span></button>${recipientOpen ? `<div class="recipient-menu" role="listbox" aria-label="Choose a circle">${[allRecipient, ...circles].map(circle => `<button role="option" aria-selected="${circle.id === recipient.id}" class="${circle.id === recipient.id ? "active" : ""}" data-action="choose-recipient" data-value="${circle.id}"><i class="${circle.id === "all" ? "all" : ""}" style="${circle.id === "all" ? "" : `background:${circle.color}`}"></i><span><strong>${esc(circle.name)}</strong><small>${circle.id === "all" ? "Everyone you share with" : `${circle.members.length} people`}</small></span><b>${circle.id === recipient.id ? "✓" : ""}</b></button>`).join("")}</div>` : ""}</div></div><label class="note-field"><span>SAY SOMETHING <small>OPTIONAL</small></span><textarea id="note" maxlength="180" placeholder="the context, the gossip, the bit…" rows="3">${esc(note)}</textarea><i id="note-count">${note.length}/180</i></label><div class="trust-panel"><div><span class="trust-icon">◎</span><p><strong>Anyone with the link</strong><small>can open this Drop</small></p></div><div><span class="trust-icon">◴</span><p><strong>30 days</strong><small>then it disappears</small></p></div><div><span class="trust-icon">↓</span><p><strong>Original quality</strong><small>no public profile attached</small></p></div></div><div class="boundary-controls" aria-label="Drop permissions"><button class="${commentsVisible ? "active" : ""}" data-action="toggle-comments"><span>Comments visible</span><small>${commentsVisible ? "Friends can reply privately" : "Only you can see replies"}</small><i></i></button><button class="${allowKeep ? "active" : ""}" data-action="toggle-keep"><span>Allow recipients to keep it</span><small>Keeping always needs permission</small><i></i></button></div>${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}${shareReady ? `<div class="share-result"><div class="success-orb">✓</div><div><strong>Your Drop is ready</strong><span>Ready to share from this device</span></div><div class="share-actions"><button data-action="copy">${icon("copy")}Copy link</button><button data-action="share">${icon("share")}Share</button><button data-action="close-composer">Done</button></div></div>` : `<button class="send-drop" data-action="send"><span>Drop it</span>${icon("arrow")}</button>`}</div></div>`;
-  const momentComposer = momentStage === "camera" ? momentCameraView() : momentStage === "review" ? momentReviewView() : momentSetupView();
+  const momentComposer = momentStage === "review" ? momentReviewView() : momentSetupView();
   return `<div class="composer-layer" role="dialog" aria-modal="true" aria-label="Make a Drop or start a Moment"><button class="composer-scrim" data-action="close-composer" aria-label="Close composer"></button><section class="composer-sheet composer-${composerMode} moment-${momentStage}"><header class="composer-head"><div>${composerMode !== "choose" ? '<button class="composer-back" data-action="composer-back" aria-label="Back to creation choices">‹</button>' : ""}<span class="micro">${composerMode === "moment" ? "LIVE WITH THE PEOPLE YOU CHOOSE" : "PRIVATE BY DEFAULT"}</span><h2>${title}</h2></div><button class="close-sheet" data-action="close-composer" aria-label="Close">${icon("close")}</button></header>${composerMode === "choose" ? chooser : composerMode === "drop" ? dropComposer : momentComposer}</section></div>`;
 }
 
@@ -330,7 +385,7 @@ function momentViewer() {
     ${viewerImageWide ? `<button class="viewer-rotate" data-action="toggle-viewer-rotate" aria-label="${viewerRotated ? "Return to portrait view" : "Expand photo sideways"}"><span>${viewerRotated ? "↺" : "↻"}</span><small>${viewerRotated ? "Portrait" : "Turn"}</small></button>` : ""}
     <section class="viewer-stage"><figure><img id="viewer-image" src="${item.image}" alt="${esc(item.alt)}" draggable="false">${moment.sharedMoment && itemPerson ? `<div class="viewer-source-chip" style="--person-ring:${personRing(itemPerson.id)}"><span class="viewer-person-avatar">${avatar(itemPerson)}</span><p><small>PHOTO FROM</small><strong>${esc(itemPerson.name)}</strong></p></div>` : ""}<figcaption role="button" tabindex="0" aria-label="Open comments for ${esc(moment.caption)}" aria-expanded="${viewerPanel === "conversation"}"><div><span class="viewer-person-avatar" style="--person-ring:${personRing(person.id)}">${avatar(person)}</span><p><strong>${esc(moment.person)}</strong><small>${esc(moment.group)}</small></p></div><blockquote>“${esc(moment.caption)}”</blockquote><span>${esc(moment.time)}</span></figcaption></figure><div class="viewer-progress"><strong>${viewerItem + 1} of ${moment.items.length}</strong><span>${moment.items.map((entry, index) => `<button class="${viewerItem === index ? "active" : ""}" data-action="viewer-item" data-value="${index}" aria-label="Open moment ${index + 1}"></button>`).join("")}</span></div><div class="viewer-gesture-guide" aria-label="Viewer gestures"><button data-action="open-reactions">↓ React</button><i>Swipe</i><button data-action="next-drop">↑ ${nextPerson ? "Next person" : "Next Drop"}</button></div></section>
     <button class="viewer-step viewer-prev" data-action="viewer-moment" data-value="prev" aria-label="Previous moment">‹</button><button class="viewer-step viewer-next" data-action="viewer-moment" data-value="next" aria-label="Next moment">›</button>
-    <aside class="viewer-conversation" aria-label="Private reactions and comments"><button class="viewer-sheet-handle" data-action="close-viewer-panel" aria-label="Close reactions and conversation"><span></span></button><div class="viewer-reaction-pane"><span class="viewer-private">PRIVATE TO ${esc(moment.person.toUpperCase())}</span><div class="viewer-reactions">${reactionEmojis.map(emoji => `<button class="${viewerReaction === emoji ? "active" : ""}" data-action="viewer-react" data-value="${emoji}" aria-label="React ${emoji}">${emoji}</button>`).join("")}</div></div><div class="viewer-thread-pane"><span class="viewer-thread-title">Conversation with ${esc(moment.person)}</span><div class="viewer-comments">${(viewerComments[activeMoment] || []).slice(-3).map(comment => `<p><i></i>${esc(comment)}</p>`).join("")}</div><label class="viewer-comment-input"><span>Reply privately</span><textarea id="viewer-comment" maxlength="140" placeholder="Write to ${esc(moment.person)}…" rows="2">${esc(viewerComment)}</textarea><button data-action="send-viewer-comment" ${viewerComment.trim() ? "" : "disabled"}>Send</button></label><div class="viewer-permissions"><button data-action="keep-viewer">${moment.keepAllowed ? "Keep with permission" : "Keeping not allowed"}</button>${viewerItem === moment.items.length - 1 ? `<button class="subscribe-action" data-action="subscribe">Ask for the next Drop</button>` : ""}</div></div></aside>${viewerSwitching ? `<div class="viewer-switch-square" aria-hidden="true"><img src="${item.image}" alt=""><span>${nextPerson ? `Next · ${esc(nextPerson.name)}` : "Next Drop"}</span></div>` : ""}${viewerBurst ? `<div class="viewer-reaction-burst" aria-live="polite">${viewerBurst}</div>` : ""}
+    <aside class="viewer-conversation" aria-label="Private reactions and comments"><button class="viewer-sheet-handle" data-action="close-viewer-panel" aria-label="Close reactions and conversation"><span></span></button><div class="viewer-reaction-pane"><span class="viewer-private">PRIVATE TO ${esc(moment.person.toUpperCase())}</span><div class="viewer-reactions">${reactionEmojis.map(emoji => `<button class="${viewerReaction === emoji ? "active" : ""}" data-action="viewer-react" data-value="${emoji}" aria-label="React ${emoji}">${emoji}</button>`).join("")}</div></div><div class="viewer-thread-pane"><span class="viewer-thread-title">Conversation with ${esc(moment.person)}</span><div class="viewer-comments">${(viewerComments[activeMoment] || []).slice(-3).map(comment => `<p><i></i>${esc(comment)}</p>`).join("")}</div><label class="viewer-comment-input"><span>Reply privately</span><textarea id="viewer-comment" maxlength="140" placeholder="Write to ${esc(moment.person)}…" rows="2">${esc(viewerComment)}</textarea><button data-action="send-viewer-comment" ${viewerComment.trim() ? "" : "disabled"}>Send</button></label><div class="viewer-permissions"><button data-action="keep-viewer">${moment.keepAllowed ? "Keep with permission" : "Keeping not allowed"}</button>${viewerItem === moment.items.length - 1 ? `<button class="subscribe-action" data-action="subscribe">Ask for the next Drop</button>` : ""}</div></div></aside>${viewerSwitching ? `<div class="viewer-switch-backdrop" aria-hidden="true"><div class="viewer-switch-square"><img src="${item.image}" alt=""><span>${nextPerson ? `Next · ${esc(nextPerson.name)}` : "Next Drop"}</span></div></div>` : ""}${viewerBurst ? `<div class="viewer-reaction-burst" aria-live="polite">${viewerBurst}</div>` : ""}
   </div>`;
 }
 
@@ -551,6 +606,16 @@ function stopMomentCamera() {
   momentRecording = false;
 }
 
+function updateCameraControls() {
+  const shutter = document.querySelector("#moment-shutter");
+  if (!shutter) return;
+  shutter.classList.toggle("recording", momentRecording);
+  document.querySelector("#camera-status").textContent = momentRecording ? "Recording" : `${momentCaptures.length} captured`;
+  const message = document.querySelector(".moment-camera .camera-message");
+  message.textContent = cameraError;
+  message.hidden = !cameraError;
+}
+
 async function startMomentCamera() {
   if (!momentCircleIds.length && !momentInvites.length) {
     cameraError = "Choose a circle or add someone first.";
@@ -576,7 +641,7 @@ function takeMomentPhoto() {
   const video = document.querySelector("#moment-camera");
   if (!video?.videoWidth || !video?.videoHeight) {
     cameraError = "The camera is still waking up. Try again in a moment.";
-    return render();
+    return updateCameraControls();
   }
   const canvas = document.createElement("canvas");
   canvas.width = video.videoWidth;
@@ -585,15 +650,17 @@ function takeMomentPhoto() {
   canvas.toBlob(blob => {
     if (!blob) return;
     addMomentCapture(URL.createObjectURL(blob), "image");
+    cameraError = "";
     navigator.vibrate?.(10);
-    render();
+    if (momentStage === "camera") updateCameraControls();
+    else render();
   }, "image/jpeg", .9);
 }
 
 function startMomentVideo() {
   if (!cameraStream || typeof MediaRecorder === "undefined") {
     cameraError = "Video recording is not supported in this browser.";
-    return render();
+    return updateCameraControls();
   }
   try {
     recorderChunks = [];
@@ -603,31 +670,36 @@ function startMomentVideo() {
       const blob = new Blob(recorderChunks, { type: momentRecorder.mimeType || "video/webm" });
       if (blob.size) addMomentCapture(URL.createObjectURL(blob), "video");
       recorderChunks = [];
-      render();
+      if (momentStage === "camera") updateCameraControls();
+      else render();
     };
     momentRecorder.start();
     momentRecording = true;
+    cameraError = "";
     navigator.vibrate?.(18);
-    render();
+    updateCameraControls();
   } catch {
     cameraError = "Video could not start. Try a quick photo instead.";
-    render();
+    updateCameraControls();
   }
 }
 
-function finishMomentCapture() {
+function finishMomentCapture(cancelled = false) {
+  if (!shutterTimer && !shutterHolding) return;
   clearTimeout(shutterTimer);
   shutterTimer = null;
   if (shutterHolding) {
     if (momentRecorder?.state === "recording") momentRecorder.stop();
     momentRecording = false;
-  } else takeMomentPhoto();
+    updateCameraControls();
+  } else if (!cancelled) takeMomentPhoto();
   shutterHolding = false;
 }
 
 function endMoment() {
-  if (momentRecorder?.state === "recording") momentRecorder.stop();
+  finishMomentCapture(true);
   stopMomentCamera();
+  cameraError = "";
   momentStage = "review";
   render();
 }
@@ -716,9 +788,12 @@ function wireFiles() {
       shutterHolding = false;
       shutterTimer = window.setTimeout(() => { shutterHolding = true; startMomentVideo(); }, 320);
     };
-    momentShutter.onpointerup = finishMomentCapture;
-    momentShutter.onpointercancel = finishMomentCapture;
+    momentShutter.onpointerup = () => finishMomentCapture();
+    momentShutter.onpointercancel = () => finishMomentCapture(true);
+    momentShutter.onlostpointercapture = () => finishMomentCapture(true);
+    momentShutter.onclick = event => { if (event.detail === 0) takeMomentPhoto(); };
     momentShutter.oncontextmenu = event => event.preventDefault();
+    momentShutter.closest(".moment-camera").onkeydown = event => { if (event.key === "Escape") endMoment(); };
   }
   const viewerImage = document.querySelector("#viewer-image");
   if (viewerImage) {
@@ -742,6 +817,7 @@ function wireFiles() {
   }
   const peopleRail = document.querySelector(".people-rail");
   if (peopleRail) {
+    peopleRail.ondragstart = event => event.preventDefault();
     peopleRail.scrollLeft = railScrollLeft;
     if (railRevealActive) {
       const activeDrop = peopleRail.querySelector(".person-orb.active");
@@ -756,29 +832,39 @@ function wireFiles() {
         railGesture = { x: event.clientX, y: event.clientY };
         suppressRailClick = false;
       };
-      button.onpointermove = event => {
+      const detectFlick = event => {
         if (!railGesture) return;
         const distanceX = event.clientX - railGesture.x;
         const distanceY = event.clientY - railGesture.y;
         if (distanceY < -34 && Math.abs(distanceY) > Math.abs(distanceX)) {
           railGesture = null;
           suppressRailClick = true;
-          activeMoment = Number(button.dataset.moment ?? button.dataset.value);
-          previewItem = 0;
-          previewReactionOpen = false;
-          previewCommentOpen = false;
-          space = "now";
-          viewerOpen = false;
-          flickedMoment = true;
-          navigator.vibrate?.(8);
-          render();
-          window.setTimeout(() => { flickedMoment = false; render(); }, 460);
+          if (railFlightPending) return;
+          railFlightPending = true;
+          flyRailAvatar(button, () => {
+            railFlightPending = false;
+            if (space !== "now" || viewerOpen || composerOpen) return;
+            activeMoment = Number(button.dataset.moment ?? button.dataset.value);
+            previewItem = 0;
+            previewReactionOpen = false;
+            previewCommentOpen = false;
+            flickedMoment = true;
+            navigator.vibrate?.(8);
+            render();
+          });
         }
       };
-      button.onpointerup = () => { railGesture = null; };
+      button.onpointermove = detectFlick;
+      button.onpointerup = event => { detectFlick(event); railGesture = null; };
       button.onpointercancel = () => { railGesture = null; };
     });
   }
+  const previewCard = document.querySelector(".moment-card.flick-pop");
+  if (previewCard) previewCard.onanimationend = event => {
+    if (event.animationName !== "flick-pop") return;
+    flickedMoment = false;
+    previewCard.classList.remove("flick-pop");
+  };
   const viewerStage = document.querySelector(".viewer-stage");
   if (viewerStage) {
     document.querySelectorAll(".viewer-progress,.viewer-gesture-guide").forEach(control => {
@@ -888,8 +974,8 @@ app.addEventListener("click", async event => {
   if (action === "close-premium") { premiumOpen = false; render(); }
   if (action === "preview-premium") previewPremium(value);
   if (action === "person") { activePersonId = value; space = "people"; render(); }
-  if (action === "active-drop") { if (suppressRailClick) { suppressRailClick = false; return; } const rail = document.querySelector(".people-rail"); if (rail) railScrollLeft = rail.scrollLeft; const person = people[Number(value)]; activeMoment = person.dropIndex ?? Number(value) % moments.length; previewItem = 0; previewReactionOpen = false; previewCommentOpen = false; railRevealActive = true; space = "now"; viewerOpen = false; navigator.vibrate?.(8); render(); }
-  if (action === "active-moment") { if (suppressRailClick) { suppressRailClick = false; return; } activeMoment = Number(value); previewItem = 0; previewReactionOpen = false; previewCommentOpen = false; space = "now"; viewerOpen = false; navigator.vibrate?.(8); render(); }
+  if (action === "active-drop") { if (suppressRailClick) { suppressRailClick = false; return; } if (railFlightPending) return; const rail = document.querySelector(".people-rail"); if (rail) railScrollLeft = rail.scrollLeft; const person = people[Number(value)]; activeMoment = person.dropIndex ?? Number(value) % moments.length; previewItem = 0; previewReactionOpen = false; previewCommentOpen = false; railRevealActive = true; space = "now"; viewerOpen = false; navigator.vibrate?.(8); render(); }
+  if (action === "active-moment") { if (suppressRailClick) { suppressRailClick = false; return; } if (railFlightPending) return; activeMoment = Number(value); previewItem = 0; previewReactionOpen = false; previewCommentOpen = false; space = "now"; viewerOpen = false; navigator.vibrate?.(8); render(); }
   if (action === "circle") { activeCircle = value; const circle = circles.find(item => item.id === value); activePersonId = value === "all" ? people[0].id : (people.find(person => circle?.members.includes(person.id))?.id || activePersonId); render(); }
   if (action === "open-circle") { circleOpen = true; render(); }
   if (action === "close-circle") { circleOpen = false; render(); }
@@ -957,4 +1043,7 @@ app.addEventListener("click", async event => {
 });
 
 render();
-window.setTimeout(() => { showSplash = false; render(); }, 3800);
+window.setTimeout(() => {
+  showSplash = false;
+  document.querySelector(".launch-splash")?.remove();
+}, 3800);
